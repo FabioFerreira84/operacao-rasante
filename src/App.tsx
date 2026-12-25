@@ -13,7 +13,7 @@ export default function App() {
     planeStartX: number;
   } | null>(null);
 
-  const [copied, setCopied] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle');
 
   const [hud, setHud] = useState<HudSnapshot>({
     phase: 'menu',
@@ -39,10 +39,17 @@ export default function App() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = GAME_WIDTH * dpr;
-    canvas.height = GAME_HEIGHT * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const syncCanvasSize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const targetW = Math.round(GAME_WIDTH * dpr);
+      const targetH = Math.round(GAME_HEIGHT * dpr);
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    syncCanvasSize();
 
     const engine = new GameEngine(
       (state, river) => renderGame(ctx, state, river),
@@ -77,18 +84,32 @@ export default function App() {
     };
 
     const onVisibilityChange = () => {
-      if (document.hidden && engine.state.phase === 'playing') {
+      if (document.hidden) {
+        engine.clearInputs();
+        if (engine.state.phase === 'playing') {
+          engine.pauseGame();
+        }
+      }
+    };
+
+    const onWindowBlur = () => {
+      engine.clearInputs();
+      if (engine.state.phase === 'playing') {
         engine.pauseGame();
       }
     };
 
     window.addEventListener('keydown', onKeyDown, { passive: false });
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onWindowBlur);
+    window.addEventListener('resize', syncCanvasSize);
     document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onWindowBlur);
+      window.removeEventListener('resize', syncCanvasSize);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       engine.detachLoop();
       engineRef.current = null;
@@ -149,7 +170,7 @@ export default function App() {
   };
 
   const startMode = (mode: GameMode) => {
-    setCopied(false);
+    setCopyStatus('idle');
     engineRef.current?.startGame(mode);
   };
 
@@ -159,11 +180,16 @@ export default function App() {
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(text);
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 1800);
+        setCopyStatus('copied');
+        window.setTimeout(() => setCopyStatus('idle'), 1800);
+      } else {
+        setCopyStatus('error');
+        window.setTimeout(() => setCopyStatus('idle'), 2200);
       }
-    } catch {
-      // Clipboard blocked on insecure context
+    } catch (err) {
+      console.warn('[Share] Failed to copy result to clipboard:', err);
+      setCopyStatus('error');
+      window.setTimeout(() => setCopyStatus('idle'), 2200);
     }
   };
 
@@ -279,7 +305,11 @@ export default function App() {
                   REINICIAR AGORA
                 </button>
                 <button type="button" className="btn secondary" onClick={() => void shareResult()}>
-                  {copied ? 'COPIADO!' : 'COPIAR RESULTADO'}
+                  {copyStatus === 'copied'
+                    ? 'COPIADO!'
+                    : copyStatus === 'error'
+                      ? 'ERRO AO COPIAR'
+                      : 'COPIAR RESULTADO'}
                 </button>
                 <button
                   type="button"

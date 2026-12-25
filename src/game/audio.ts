@@ -7,6 +7,7 @@ export class GameAudio {
   private masterGain: GainNode | null = null;
   private engineOsc: OscillatorNode | null = null;
   private engineSubOsc: OscillatorNode | null = null;
+  private engineFilter: BiquadFilterNode | null = null;
   private engineGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private muted = false;
@@ -33,14 +34,19 @@ export class GameAudio {
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return;
-      this.ctx = new AudioCtx();
+      try {
+        this.ctx = new AudioCtx();
+      } catch (err) {
+        console.warn('[GameAudio] Failed to initialize AudioContext:', err);
+        return;
+      }
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = this.muted ? 0 : 0.35;
       this.masterGain.connect(this.ctx.destination);
       this.noiseBuffer = this.createNoiseBuffer(this.ctx);
     }
     if (this.ctx.state === 'suspended') {
-      void this.ctx.resume();
+      this.ctx.resume().catch(() => {});
     }
   }
 
@@ -58,9 +64,9 @@ export class GameAudio {
     this.unlock();
     if (!this.ctx || !this.masterGain || this.engineRunning) return;
 
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = 260;
+    this.engineFilter = this.ctx.createBiquadFilter();
+    this.engineFilter.type = 'lowpass';
+    this.engineFilter.frequency.value = 260;
 
     this.engineGain = this.ctx.createGain();
     this.engineGain.gain.value = 0.08;
@@ -73,9 +79,9 @@ export class GameAudio {
     this.engineSubOsc.type = 'triangle';
     this.engineSubOsc.frequency.value = 31;
 
-    this.engineOsc.connect(filter);
-    this.engineSubOsc.connect(filter);
-    filter.connect(this.engineGain);
+    this.engineOsc.connect(this.engineFilter);
+    this.engineSubOsc.connect(this.engineFilter);
+    this.engineFilter.connect(this.engineGain);
     this.engineGain.connect(this.masterGain);
 
     this.engineOsc.start();
@@ -103,9 +109,11 @@ export class GameAudio {
     }
     this.engineOsc?.disconnect();
     this.engineSubOsc?.disconnect();
+    this.engineFilter?.disconnect();
     this.engineGain?.disconnect();
     this.engineOsc = null;
     this.engineSubOsc = null;
+    this.engineFilter = null;
     this.engineGain = null;
     this.engineRunning = false;
   }

@@ -148,7 +148,21 @@ function drawBanksAndForest(
   // Draw central islands / bifurcations as contiguous spans
   let run: Array<{ left: number; right: number; sy: number }> = [];
   const flushIsland = () => {
-    if (run.length < 2) {
+    if (run.length === 0) return;
+    if (run.length === 1) {
+      const seg = run[0];
+      const cx = (seg.left + seg.right) / 2;
+      const rx = Math.max(2, (seg.right - seg.left) / 2);
+      const ry = SLICE_HEIGHT * 0.55;
+      ctx.beginPath();
+      ctx.ellipse(cx, seg.sy, rx + 3, ry + 3, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = biome.foam;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(cx, seg.sy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fillStyle = biome.sand;
+      ctx.fill();
       run = [];
       return;
     }
@@ -853,17 +867,19 @@ function drawMinimalHud(
   ctx.fillRect(0, 0, GAME_WIDTH, 44);
 
   // Score
+  const scoreText = String(Math.floor(state.score)).padStart(6, '0');
   ctx.fillStyle = '#ffffff';
   ctx.font = '800 18px ui-monospace, SFMono-Regular, monospace';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(String(Math.floor(state.score)).padStart(6, '0'), 12, 22);
+  ctx.fillText(scoreText, 12, 22);
 
-  // Multiplier badge (golden when > 1)
+  // Multiplier badge (golden when > 1), positioned dynamically after score text
   if (state.player.grazeMultiplier > 1) {
+    const scoreWidth = ctx.measureText(scoreText).width;
     ctx.fillStyle = '#ffe066';
     ctx.font = '900 14px ui-monospace, SFMono-Regular, monospace';
-    ctx.fillText(`×${state.player.grazeMultiplier}`, 92, 22);
+    ctx.fillText(`×${state.player.grazeMultiplier}`, 12 + scoreWidth + 10, 22);
   }
 
   // Sector & biome name (shifted left to leave room for Pause + Mute buttons)

@@ -251,6 +251,7 @@ export interface GameState {
   distance: number;
   score: number;
   highScore: number;
+  initialHighScore: number;
   sector: number; // 1-based
   deathReason: string;
   player: PlayerState;

@@ -92,6 +92,10 @@ export class RiverGenerator {
     this.ensureUpTo(1200);
   }
 
+  nextRandom(): number {
+    return this.rng();
+  }
+
   private randRange(min: number, max: number): number {
     return min + this.rng() * (max - min);
   }
@@ -194,11 +198,11 @@ export class RiverGenerator {
       if (!canHostIsland) {
         this.islandActiveSlices = 0;
       } else {
-        const progress = 1 - this.islandActiveSlices / Math.max(1, this.islandTotalSlices);
+        const progress = (this.islandTotalSlices - this.islandActiveSlices + 0.5) / Math.max(1, this.islandTotalSlices);
         // Taper smoothly at both tips so the player never hits a flat wall
         const taper = Math.sin(progress * Math.PI);
         const maxPossibleHalf = (riverW - MIN_BRANCH_WIDTH * 2) / 2;
-        const half = Math.max(8, Math.min(this.islandMaxHalf * taper, maxPossibleHalf));
+        const half = Math.max(2, Math.min(this.islandMaxHalf * taper, maxPossibleHalf));
         const minCenter = leftBank + MIN_BRANCH_WIDTH + half;
         const maxCenter = rightBank - MIN_BRANCH_WIDTH - half;
         if (maxCenter >= minCenter) {
