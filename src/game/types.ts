@@ -144,6 +144,7 @@ export interface Entity {
   warnTimer?: number;
   fireTimer?: number;
   sectorIndex?: number;
+  armored?: boolean;
 }
 
 export interface EnemyBullet {
@@ -280,6 +281,8 @@ export interface GameState {
   lowFuelBeepTimer: number;
   grazeSoundCooldown: number;
   bankGrazeCooldown: number;
+  overdriveCharge: number; // 0..100
+  overdriveTimer: number; // 0..5 seconds
   nextEntityId: number;
   lastSpawnedWorldY: number;
   lastFuelWorldY: number;

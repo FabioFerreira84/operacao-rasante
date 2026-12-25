@@ -24,6 +24,7 @@ export interface CollisionCallbacks {
   killPlayer: (reason: string) => void;
   advanceSector: (destroyedBridge: boolean) => void;
   onPlayGraze: (multiplier: number) => void;
+  onPlayOverdrive?: () => void;
   onPlayEnemyShot: () => void;
   onPlayExplosion: (large: boolean) => void;
   onTryPlayFuel: () => void;
@@ -86,10 +87,10 @@ export function resolveWorldAndEntities(
       const dIslandL = bounds.islandLeft - (p.x + coreW / 2);
       const dIslandR = p.x - coreW / 2 - bounds.islandRight;
       if (dIslandL > 0 && dIslandL < 15) {
-        triggerGraze(s, 1, cb.onPlayGraze);
+        triggerGraze(s, 1, cb.onPlayGraze, undefined, cb.onPlayOverdrive);
         s.bankGrazeCooldown = 0.55;
       } else if (dIslandR > 0 && dIslandR < 15) {
-        triggerGraze(s, -1, cb.onPlayGraze);
+        triggerGraze(s, -1, cb.onPlayGraze, undefined, cb.onPlayOverdrive);
         s.bankGrazeCooldown = 0.55;
       }
     }
@@ -98,10 +99,10 @@ export function resolveWorldAndEntities(
   // Bank rasante (passing within 16px of shore without crashing)
   if (s.bankGrazeCooldown <= 0) {
     if (distLeft < 16) {
-      triggerGraze(s, -1, cb.onPlayGraze);
+      triggerGraze(s, -1, cb.onPlayGraze, undefined, cb.onPlayOverdrive);
       s.bankGrazeCooldown = 0.55;
     } else if (distRight < 16) {
-      triggerGraze(s, 1, cb.onPlayGraze);
+      triggerGraze(s, 1, cb.onPlayGraze, undefined, cb.onPlayOverdrive);
       s.bankGrazeCooldown = 0.55;
     }
   }
@@ -134,7 +135,13 @@ export function resolveWorldAndEntities(
     ) {
       eb.grazed = true;
       const side: -1 | 1 = eb.x < p.x ? -1 : 1;
-      triggerGraze(s, side, cb.onPlayGraze, `RASANTE ×${Math.min(5, p.grazeMultiplier + 1)}`);
+      triggerGraze(
+        s,
+        side,
+        cb.onPlayGraze,
+        `RASANTE ×${Math.min(5, p.grazeMultiplier + 1)}`,
+        cb.onPlayOverdrive,
+      );
     }
   }
 
@@ -213,6 +220,33 @@ export function resolveWorldAndEntities(
           cb.onPlayEnemyShot();
         }
       }
+    } else if (e.kind === 'bridge' && e.armored) {
+      e.phase += dt * 4;
+      if (
+        s.enemyBullets.length < 16 &&
+        e.y > p.y + 70 &&
+        e.y < s.cameraY + GAME_HEIGHT - 16
+      ) {
+        e.fireTimer = (e.fireTimer ?? 1.4) - dt;
+        if (e.fireTimer <= 0) {
+          const shots = river.nextRandom() < 0.5 ? 1 : 2;
+          const offsets = shots === 1 ? [0] : [-e.w * 0.28, e.w * 0.28];
+          for (const ox of offsets) {
+            const spread = (river.nextRandom() - 0.5) * 44;
+            s.enemyBullets.push({
+              x: e.x + ox,
+              y: e.y - e.h * 0.45,
+              vx: spread,
+              vy: -(165 + river.nextRandom() * 25),
+              radius: 4.5,
+              alive: true,
+              grazed: false,
+            });
+          }
+          e.fireTimer = 1.65 + river.nextRandom() * 0.75;
+          cb.onPlayEnemyShot();
+        }
+      }
     } else if (e.kind === 'jet') {
       if (e.warnTimer && e.warnTimer > 0) {
         e.warnTimer -= dt;
@@ -256,9 +290,27 @@ export function resolveWorldAndEntities(
               s.screenShake = Math.max(s.screenShake, 7);
               triggerFuelChainBlast(s, e.x, e.y);
             } else if (e.kind === 'bridge') {
-              addScore(s, 500);
-              spawnExplosion(s, e.x - 24, e.y, '#ff8f3f', 16, 160);
-              spawnExplosion(s, e.x + 24, e.y, '#ffd166', 16, 160);
+              if (e.armored) {
+                addScore(s, 1000);
+                spawnExplosion(s, e.x - 36, e.y, '#ff5938', 18, 175);
+                spawnExplosion(s, e.x, e.y, '#22d3ee', 20, 185);
+                spawnExplosion(s, e.x + 36, e.y, '#ffd166', 18, 175);
+                s.shockwaves.push({
+                  x: e.x,
+                  y: e.y,
+                  radius: 14,
+                  maxRadius: 120,
+                  life: 0.42,
+                  maxLife: 0.42,
+                  color: '#ff922b',
+                });
+                addFloatingText(s, e.x, e.y + 18, 'PONTE BLINDADA +500!', '#ffd43b');
+                s.screenShake = Math.max(s.screenShake, 12);
+              } else {
+                addScore(s, 500);
+                spawnExplosion(s, e.x - 24, e.y, '#ff8f3f', 16, 160);
+                spawnExplosion(s, e.x + 24, e.y, '#ffd166', 16, 160);
+              }
               cb.onPlayExplosion(true);
               cb.advanceSector(true);
             } else if (e.kind === 'log') {
@@ -321,7 +373,13 @@ export function resolveWorldAndEntities(
       ) {
         e.grazed = true;
         const side: -1 | 1 = e.x < p.x ? -1 : 1;
-        triggerGraze(s, side, cb.onPlayGraze, `RASANTE ×${Math.min(5, p.grazeMultiplier + 1)}`);
+        triggerGraze(
+          s,
+          side,
+          cb.onPlayGraze,
+          `RASANTE ×${Math.min(5, p.grazeMultiplier + 1)}`,
+          cb.onPlayOverdrive,
+        );
       }
     }
   }

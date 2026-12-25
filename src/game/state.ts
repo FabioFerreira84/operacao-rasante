@@ -85,6 +85,8 @@ export function createInitialState(
     lowFuelBeepTimer: 0,
     grazeSoundCooldown: 0,
     bankGrazeCooldown: 0,
+    overdriveCharge: 0,
+    overdriveTimer: 0,
     nextEntityId: 1,
     lastSpawnedWorldY: 0,
     lastFuelWorldY: 0,

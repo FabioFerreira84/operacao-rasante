@@ -114,21 +114,25 @@ export function spawnAhead(
   while (s.nextBridgeWorldY <= targetWorldY) {
     const by = s.nextBridgeWorldY;
     const bounds = river.getBoundsAt(by);
+    const sectorIndex = Math.round(by / BRIDGE_INTERVAL);
+    const armored = sectorIndex > 0 && sectorIndex % 3 === 0;
     s.entities.push({
       id: s.nextEntityId++,
       kind: 'bridge',
       x: bounds.center,
       y: by,
       w: bounds.width + 16,
-      h: 34,
+      h: armored ? 40 : 34,
       vx: 0,
       vy: 0,
-      hp: 2,
-      maxHp: 2,
+      hp: armored ? 4 : 2,
+      maxHp: armored ? 4 : 2,
       alive: true,
       grazed: false,
       phase: 0,
-      sectorIndex: Math.round(by / BRIDGE_INTERVAL),
+      fireTimer: armored ? 1.0 + river.nextRandom() * 0.6 : undefined,
+      sectorIndex,
+      armored,
     });
     s.nextBridgeWorldY += BRIDGE_INTERVAL;
   }

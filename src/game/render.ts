@@ -346,6 +346,7 @@ function drawBridge(
   e: Entity,
   sy: number,
   biome: BiomePalette,
+  time: number,
 ): void {
   const hw = e.w / 2;
   const hh = e.h / 2;
@@ -357,12 +358,12 @@ function drawBridge(
   ctx.fillStyle = 'rgba(0,0,0,0.34)';
   ctx.fillRect(-hw, -hh + 8, e.w, e.h);
 
-  // Main deck
-  ctx.fillStyle = biome.bridgeDeck;
+  // Main deck (steel-plated for Armored Bridge mini-boss)
+  ctx.fillStyle = e.armored ? '#343a40' : biome.bridgeDeck;
   ctx.fillRect(-hw, -hh, e.w, e.h);
 
   // Truss cross pattern
-  ctx.strokeStyle = 'rgba(0,0,0,0.28)';
+  ctx.strokeStyle = e.armored ? 'rgba(255, 193, 7, 0.25)' : 'rgba(0,0,0,0.28)';
   ctx.lineWidth = 2;
   for (let x = -hw + 12; x < hw - 8; x += 22) {
     ctx.beginPath();
@@ -374,9 +375,35 @@ function drawBridge(
   }
 
   // Rails
-  ctx.fillStyle = biome.bridgeRail;
+  ctx.fillStyle = e.armored ? '#ff922b' : biome.bridgeRail;
   ctx.fillRect(-hw, -hh, e.w, 4);
   ctx.fillRect(-hw, hh - 4, e.w, 4);
+
+  // Armored turret mounts & pulsing armor bar
+  if (e.armored) {
+    const pulse = 0.65 + Math.sin(time * 9) * 0.35;
+    for (const tx of [-e.w * 0.28, e.w * 0.28]) {
+      ctx.fillStyle = '#212529';
+      ctx.beginPath();
+      ctx.arc(tx, 0, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(255, 77, 109, ${pulse})`;
+      ctx.beginPath();
+      ctx.arc(tx, 3, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const barW = Math.min(96, e.w * 0.6);
+    const barH = 5;
+    const hpPct = Math.max(0, Math.min(1, e.hp / Math.max(1, e.maxHp)));
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+    ctx.fillRect(-barW / 2 - 1, -hh - 11, barW + 2, barH + 2);
+    ctx.fillStyle = `rgba(255, 146, 43, ${0.7 + pulse * 0.3})`;
+    ctx.fillRect(-barW / 2, -hh - 10, barW * hpPct, barH);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+    ctx.lineWidth = 0.8;
+    ctx.strokeRect(-barW / 2, -hh - 10, barW, barH);
+  }
 
   // Night bridge warning lamps
   if (biome.isNight) {
@@ -663,6 +690,19 @@ function drawPlayer(
   ctx.translate(p.x, sy);
   ctx.scale(bankScaleX, 1);
 
+  // Glowing cyan/gold aircraft aura during OVERDRIVE
+  if (state.overdriveTimer > 0) {
+    const pulse = 0.78 + Math.sin(state.time * 18) * 0.22;
+    const aura = ctx.createRadialGradient(0, 0, 6, 0, 0, 30 * pulse);
+    aura.addColorStop(0, 'rgba(34, 211, 238, 0.55)');
+    aura.addColorStop(0.55, 'rgba(255, 224, 102, 0.28)');
+    aura.addColorStop(1, 'rgba(34, 211, 238, 0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(0, 0, 30 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   // Twin floats
   ctx.fillStyle = '#e9ecef';
   ctx.fillRect(-11, -5, 4.5, 18);
@@ -894,16 +934,17 @@ function drawMinimalHud(
   );
   if (bridgeAhead) {
     const meters = Math.max(1, Math.round((bridgeAhead.y - state.player.y) / 10));
+    const isArmored = Boolean(bridgeAhead.armored);
     ctx.save();
-    ctx.fillStyle = 'rgba(255, 212, 59, 0.2)';
-    ctx.fillRect(GAME_WIDTH / 2 - 44, 50, 88, 18);
-    ctx.strokeStyle = 'rgba(255, 212, 59, 0.55)';
+    ctx.fillStyle = isArmored ? 'rgba(255, 107, 53, 0.25)' : 'rgba(255, 212, 59, 0.2)';
+    ctx.fillRect(GAME_WIDTH / 2 - 50, 50, 100, 18);
+    ctx.strokeStyle = isArmored ? 'rgba(255, 146, 43, 0.8)' : 'rgba(255, 212, 59, 0.55)';
     ctx.lineWidth = 1;
-    ctx.strokeRect(GAME_WIDTH / 2 - 44, 50, 88, 18);
-    ctx.fillStyle = '#ffd43b';
+    ctx.strokeRect(GAME_WIDTH / 2 - 50, 50, 100, 18);
+    ctx.fillStyle = isArmored ? '#ffa94d' : '#ffd43b';
     ctx.font = '800 9px ui-monospace, SFMono-Regular, monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(`PONTE ${meters}m`, GAME_WIDTH / 2, 59);
+    ctx.fillText(isArmored ? `BLINDADA ${meters}m` : `PONTE ${meters}m`, GAME_WIDTH / 2, 59);
     ctx.restore();
   }
 
@@ -913,6 +954,28 @@ function drawMinimalHud(
   const barX = (GAME_WIDTH - barW) / 2;
   const barY = GAME_HEIGHT - 26;
   const pct = Math.max(0, Math.min(1, state.player.fuel / 100));
+
+  // Compact OVERDRIVE charge bar directly above fuel gauge (safe from top HUD overlap)
+  const odH = 5;
+  const odY = barY - 13;
+  const odActive = state.overdriveTimer > 0;
+  const odPct = odActive
+    ? Math.max(0, Math.min(1, state.overdriveTimer / 5))
+    : Math.max(0, Math.min(1, state.overdriveCharge / 100));
+  ctx.fillStyle = 'rgba(8, 16, 18, 0.62)';
+  ctx.fillRect(barX - 4, odY - 2, barW + 8, odH + 4);
+  if (odPct > 0) {
+    ctx.fillStyle = odActive ? '#ffe066' : '#22d3ee';
+    ctx.fillRect(barX, odY, barW * odPct, odH);
+  }
+  ctx.strokeStyle = odActive ? 'rgba(255, 224, 102, 0.9)' : 'rgba(34, 211, 238, 0.5)';
+  ctx.lineWidth = 0.8;
+  ctx.strokeRect(barX, odY, barW, odH);
+  ctx.fillStyle = odActive ? '#ffe066' : '#99e9f2';
+  ctx.font = '800 7px ui-monospace, SFMono-Regular, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ctx.fillText(odActive ? 'OVERDRIVE!' : 'OVERDRIVE', GAME_WIDTH / 2, odY - 3);
 
   ctx.fillStyle = 'rgba(8, 16, 18, 0.65)';
   ctx.fillRect(barX - 4, barY - 4, barW + 8, barH + 8);
@@ -971,7 +1034,7 @@ export function renderGame(
     if (sy < -60 || sy > GAME_HEIGHT + 60) continue;
 
     if (e.kind === 'fuel') drawFuelBarge(ctx, e, sy, nightAlpha > 0.35, state.time);
-    else if (e.kind === 'bridge') drawBridge(ctx, e, sy, biome);
+    else if (e.kind === 'bridge') drawBridge(ctx, e, sy, biome, state.time);
     else if (e.kind === 'log') drawLog(ctx, e, sy);
     else if (e.kind === 'boat') drawBoat(ctx, e, sy);
     else if (e.kind === 'heli') drawHeli(ctx, e, sy);
@@ -992,7 +1055,7 @@ export function renderGame(
   }
 
   // Player bullets
-  ctx.fillStyle = '#fff3bf';
+  ctx.fillStyle = state.overdriveTimer > 0 ? '#22d3ee' : '#fff3bf';
   for (const b of state.bullets) {
     const sy = worldToScreenY(b.y, state.cameraY);
     ctx.fillRect(b.x - 1.8, sy - 7, 3.6, 13);

@@ -360,12 +360,19 @@ export class GameEngine {
       p.grazeSparkTimer -= dt;
       if (p.grazeSparkTimer <= 0) p.grazeSparkSide = 0;
     }
+    if (s.overdriveTimer > 0) s.overdriveTimer = Math.max(0, s.overdriveTimer - dt);
 
     // Firing (auto-fire during active touch drag on mobile) & bullet advance
     p.fireCooldown -= dt;
     if ((this.input.fire || this.input.pointerActive) && p.fireCooldown <= 0) {
       p.fireCooldown = 0.14;
-      s.bullets.push({ x: p.x, y: p.y + 16, vy: p.speed + 490, alive: true });
+      const by = p.y + 16;
+      const bvy = p.speed + 490;
+      if (s.overdriveTimer > 0) {
+        s.bullets.push({ x: p.x - 8, y: by, vy: bvy, alive: true }, { x: p.x + 8, y: by, vy: bvy, alive: true });
+      } else {
+        s.bullets.push({ x: p.x, y: by, vy: bvy, alive: true });
+      }
       this.audio.playShot();
     }
     for (let i = s.bullets.length - 1; i >= 0; i--) {
@@ -379,6 +386,7 @@ export class GameEngine {
       killPlayer: (reason) => this.killPlayer(reason),
       advanceSector: (destroyedBridge) => this.advanceSector(destroyedBridge),
       onPlayGraze: (mult) => this.audio.playGraze(mult),
+      onPlayOverdrive: () => this.audio.playOverdrive(),
       onPlayEnemyShot: () => this.audio.playEnemyShot(),
       onPlayExplosion: (large) => this.audio.playExplosion(large),
       onTryPlayFuel: () => {

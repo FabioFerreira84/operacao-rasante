@@ -71,6 +71,7 @@ export function triggerGraze(
   side: -1 | 1,
   onPlayGraze: (multiplier: number) => void,
   label?: string,
+  onPlayOverdrive?: () => void,
 ): void {
   const p = s.player;
   p.grazeTimer = 3.2;
@@ -99,6 +100,26 @@ export function triggerGraze(
       `RASANTE ×${p.grazeMultiplier}`,
       '#ffe066',
     );
+  }
+
+  if (s.overdriveTimer <= 0) {
+    s.overdriveCharge = Math.min(100, s.overdriveCharge + 20);
+    if (s.overdriveCharge >= 100) {
+      s.overdriveCharge = 0;
+      s.overdriveTimer = 5;
+      addScore(s, 50);
+      addFloatingText(s, p.x, p.y + 38, 'OVERDRIVE!', '#22d3ee');
+      s.shockwaves.push({
+        x: p.x,
+        y: p.y,
+        radius: 10,
+        maxRadius: 68,
+        life: 0.3,
+        maxLife: 0.3,
+        color: '#22d3ee',
+      });
+      onPlayOverdrive?.();
+    }
   }
 }
 

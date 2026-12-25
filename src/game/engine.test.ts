@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameEngine, readDailyGhost, readHighScore, writeHighScore } from './engine';
+import { triggerGraze } from './effects';
 import { hashSeed, RiverGenerator } from './riverGen';
-import { FIXED_DT, GAME_HEIGHT, type Entity } from './types';
+import { spawnAhead } from './spawner';
+import { BRIDGE_INTERVAL, FIXED_DT, GAME_HEIGHT, type Entity } from './types';
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();
@@ -210,5 +212,64 @@ describe('GameEngine regression tests', () => {
     expect(engine.input.pointerSpeedMod).toBe(0);
     expect(engine.state.touchOrigin).toBeNull();
     expect(engine.state.touchCurrent).toBeNull();
+  });
+
+  it('fills overdriveCharge to 100 via graze, activates 5s OVERDRIVE, and fires twin shots', () => {
+    const engine = new GameEngine();
+    engine.startGame('normal');
+    const onGraze = vi.fn();
+    const onOverdrive = vi.fn();
+
+    for (let i = 0; i < 4; i++) {
+      triggerGraze(engine.state, 1, onGraze, undefined, onOverdrive);
+    }
+    expect(engine.state.overdriveCharge).toBe(80);
+    expect(engine.state.overdriveTimer).toBe(0);
+    expect(onOverdrive).not.toHaveBeenCalled();
+
+    triggerGraze(engine.state, -1, onGraze, undefined, onOverdrive);
+    expect(engine.state.overdriveCharge).toBe(0);
+    expect(engine.state.overdriveTimer).toBe(5);
+    expect(onOverdrive).toHaveBeenCalledTimes(1);
+    expect(
+      engine.state.floatingTexts.some((ft) => ft.text === 'OVERDRIVE!'),
+    ).toBe(true);
+
+    // Firing during OVERDRIVE produces twin parallel bullets
+    engine.state.bullets = [];
+    engine.state.player.fireCooldown = 0;
+    engine.input.fire = true;
+    engine.step(FIXED_DT);
+    expect(engine.state.bullets.length).toBe(2);
+    expect(engine.state.bullets[0].x).toBeLessThan(engine.state.bullets[1].x);
+    expect(engine.state.overdriveTimer).toBeCloseTo(5 - FIXED_DT, 4);
+  });
+
+  it('deterministically spawns an Armored Bridge every 3rd bridge', () => {
+    const seed = hashSeed('2026-12-25');
+    const engineA = new GameEngine();
+    const engineB = new GameEngine();
+    engineA.river = new RiverGenerator(seed);
+    engineB.river = new RiverGenerator(seed);
+    engineA.state = { ...engineA.state, seed, seedLabel: '2026-12-25' };
+    engineB.state = { ...engineB.state, seed, seedLabel: '2026-12-25' };
+
+    const targetY = BRIDGE_INTERVAL * 6 + 100;
+    spawnAhead(engineA.state, engineA.river, targetY);
+    spawnAhead(engineB.state, engineB.river, targetY);
+
+    const bridgesA = engineA.state.entities.filter((e) => e.kind === 'bridge');
+    const bridgesB = engineB.state.entities.filter((e) => e.kind === 'bridge');
+
+    expect(bridgesA.length).toBe(6);
+    expect(bridgesA.map((b) => ({ sectorIndex: b.sectorIndex, armored: b.armored, hp: b.hp, fireTimer: b.fireTimer }))).toEqual(
+      bridgesB.map((b) => ({ sectorIndex: b.sectorIndex, armored: b.armored, hp: b.hp, fireTimer: b.fireTimer })),
+    );
+
+    expect(bridgesA.filter((b) => b.armored).map((b) => b.sectorIndex)).toEqual([3, 6]);
+    for (const b of bridgesA) {
+      expect(b.hp).toBe(b.armored ? 4 : 2);
+      if (b.armored) expect(typeof b.fireTimer).toBe('number');
+    }
   });
 });
