@@ -24,6 +24,7 @@ import {
   writeDailyGhost,
   writeHighScore,
 } from './storage';
+import { trackEvent } from './telemetry';
 import {
   BIOMES,
   FIXED_DT,
@@ -50,6 +51,7 @@ export class GameEngine {
   private onHud?: (hud: HudSnapshot) => void;
   private hudEmitTimer = 0;
   private fuelSoundCooldown = 0;
+  private firstActionSent = false;
 
   constructor(
     onRender?: (state: GameState, river: RiverGenerator) => void,
@@ -95,6 +97,10 @@ export class GameEngine {
     spawnAhead(this.state, this.river, GAME_HEIGHT + 420);
 
     this.audio.startEngine();
+    if (!this.firstActionSent) {
+      this.firstActionSent = true;
+      trackEvent('first_action', { mode: mode === 'daily' ? 'daily' : 'classic' });
+    }
     this.emitHud(true);
   }
 
@@ -244,6 +250,7 @@ export class GameEngine {
       }
     }
 
+    trackEvent('run_end', { mode: s.mode === 'daily' ? 'daily' : 'classic', score: finalScore, sector: s.sector, durationSec: Math.round(s.time * 10) / 10 });
     this.emitHud(true);
   }
 
@@ -386,7 +393,8 @@ export class GameEngine {
       killPlayer: (reason) => this.killPlayer(reason),
       advanceSector: (destroyedBridge) => this.advanceSector(destroyedBridge),
       onPlayGraze: (mult) => this.audio.playGraze(mult),
-      onPlayOverdrive: () => this.audio.playOverdrive(),
+      onPlayOverdrive: () => { this.audio.playOverdrive(); trackEvent('overdrive_triggered', { sector: s.sector }); },
+      onArmoredBridgeDestroyed: () => trackEvent('armored_bridge_destroyed', { sector: s.sector }),
       onPlayEnemyShot: () => this.audio.playEnemyShot(),
       onPlayExplosion: (large) => this.audio.playExplosion(large),
       onTryPlayFuel: () => {

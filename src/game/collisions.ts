@@ -25,6 +25,7 @@ export interface CollisionCallbacks {
   advanceSector: (destroyedBridge: boolean) => void;
   onPlayGraze: (multiplier: number) => void;
   onPlayOverdrive?: () => void;
+  onArmoredBridgeDestroyed?: () => void;
   onPlayEnemyShot: () => void;
   onPlayExplosion: (large: boolean) => void;
   onTryPlayFuel: () => void;
@@ -306,6 +307,7 @@ export function resolveWorldAndEntities(
                 });
                 addFloatingText(s, e.x, e.y + 18, 'PONTE BLINDADA +500!', '#ffd43b');
                 s.screenShake = Math.max(s.screenShake, 12);
+                cb.onArmoredBridgeDestroyed?.();
               } else {
                 addScore(s, 500);
                 spawnExplosion(s, e.x - 24, e.y, '#ff8f3f', 16, 160);

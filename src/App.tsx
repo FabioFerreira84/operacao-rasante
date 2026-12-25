@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { GameEngine } from './game/engine';
 import { renderGame } from './game/render';
+import { installErrorTelemetry, trackEvent } from './game/telemetry';
 import { GAME_HEIGHT, GAME_WIDTH, type GameMode, type HudSnapshot } from './game/types';
 
 export default function App() {
@@ -51,6 +52,8 @@ export default function App() {
     };
     syncCanvasSize();
 
+    const uninstallErrors = installErrorTelemetry();
+    trackEvent('session_start');
     const engine = new GameEngine(
       (state, river) => renderGame(ctx, state, river),
       (snapshot) => setHud(snapshot),
@@ -111,6 +114,7 @@ export default function App() {
       window.removeEventListener('blur', onWindowBlur);
       window.removeEventListener('resize', syncCanvasSize);
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      uninstallErrors();
       engine.detachLoop();
       engineRef.current = null;
     };
