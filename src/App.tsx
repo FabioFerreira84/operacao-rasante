@@ -73,7 +73,11 @@ export default function App() {
       if (e.key === ' ' || e.key === 'z' || e.key === 'Z') engine.input.fire = true;
       if (e.key === 'm' || e.key === 'M') engine.toggleMute();
       if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') engine.togglePause();
-      if (e.key === 'Enter' && engine.state.phase === 'gameover') {
+      if (
+        !e.repeat &&
+        (e.key === 'Enter' || e.key === ' ' || e.key === 'r' || e.key === 'R') &&
+        engine.state.phase === 'gameover'
+      ) {
         engine.startGame(engine.state.mode);
       }
     };
@@ -306,7 +310,7 @@ export default function App() {
 
               <div className="actions">
                 <button type="button" className="btn primary" onClick={() => startMode(hud.mode)}>
-                  REINICIAR AGORA
+                  REINICIAR AGORA (ESPAÇO / R)
                 </button>
                 <button type="button" className="btn secondary" onClick={() => void shareResult()}>
                   {copyStatus === 'copied'
